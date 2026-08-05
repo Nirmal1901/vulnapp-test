@@ -20,6 +20,7 @@ import base64
 
 from flask import Flask, request, jsonify, g, send_from_directory
 from flask_cors import CORS
+from flask_wtf.csrf import CSRFProtect
 import jwt
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "vulnshop.db")
@@ -31,10 +32,13 @@ app = Flask(__name__, static_folder=None)
 app.config["SECRET_KEY"] = "supersecret123"
 JWT_SECRET = "supersecret123"
 
+# [S4502] Flask does not enable CSRF protection by default; explicitly enable it.
+CSRFProtect(app)
+
 # [VULN-2] CWE-942 Permissive CORS - allows any origin to call authenticated APIs.
 CORS(
     app,
-    resources={r"/api/*": {"origins": [os.environ.get("ALLOWED_ORIGINS", "http://localhost:5000")]}},
+    resources={r"/api/*": {"origins": ["http://localhost:5000", "http://127.0.0.1:5000"]}},
 )
 
 
