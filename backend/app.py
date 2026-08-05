@@ -20,6 +20,7 @@ import base64
 
 from flask import Flask, request, jsonify, g, send_from_directory
 from flask_cors import CORS
+from flask_wtf.csrf import CSRFProtect
 import jwt
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "vulnshop.db")
@@ -31,8 +32,14 @@ app = Flask(__name__, static_folder=None)
 app.config["SECRET_KEY"] = "supersecret123"
 JWT_SECRET = "supersecret123"
 
+# [S4502] Flask does not enable CSRF protection by default; explicitly enable it.
+CSRFProtect(app)
+
 # [VULN-2] CWE-942 Permissive CORS - allows any origin to call authenticated APIs.
-CORS(app, resources={r"/api/*": {"origins": "*"}})
+CORS(
+    app,
+    resources={r"/api/*": {"origins": ["http://localhost:5000", "http://127.0.0.1:5000"]}},
+)
 
 
 def get_db():
@@ -180,18 +187,9 @@ def search():
 # ---------------------------------------------------------------------------
 # Comments (stored XSS)
 # ---------------------------------------------------------------------------
-@app.route("/api/comments/<int:product_id>", methods=["GET", "POST"])
-def comments(product_id):
+@app.route("/api/comments/<int:product_id>", methods=["GET"])
+def comments_get(product_id):
     db = get_db()
-    if request.method == "POST":
-        data = request.get_json(force=True)
-        db.execute(
-            "INSERT INTO comments (product_id, author, body) VALUES (?, ?, ?)",
-            (product_id, data.get("author", "anon"), data.get("body", "")),
-        )
-        db.commit()
-        return jsonify({"status": "posted"})
-
     rows = db.execute(
         "SELECT author, body FROM comments WHERE product_id = ?", (product_id,)
     ).fetchall()
@@ -204,6 +202,18 @@ def comments(product_id):
         html += "<li><b>" + r["author"] + "</b>: " + r["body"] + "</li>"
     html += "</ul>"
     return html
+
+
+@app.route("/api/comments/<int:product_id>", methods=["POST"])
+def comments_post(product_id):
+    db = get_db()
+    data = request.get_json(force=True)
+    db.execute(
+        "INSERT INTO comments (product_id, author, body) VALUES (?, ?, ?)",
+        (product_id, data.get("author", "anon"), data.get("body", "")),
+    )
+    db.commit()
+    return jsonify({"status": "posted"})
 
 
 # ---------------------------------------------------------------------------
@@ -271,9 +281,9 @@ def restore_cart():
 def hash_demo():
     data = request.get_json(force=True)
     value = data.get("value", "")
-    # [VULN-12] CWE-327 Use of a broken/weak cryptographic hash (MD5) for security purposes.
-    digest = hashlib.md5(value.encode()).hexdigest()
-    return jsonify({"md5": digest})
+    # [VULN-12] CWE-327 - fixed: replaced weak MD5 with SHA-256 for hashing.
+    digest = hashlib.sha256(value.encode()).hexdigest()
+    return jsonify({"sha256": digest})
 
 
 if __name__ == "__main__":
