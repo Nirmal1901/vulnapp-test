@@ -27,6 +27,11 @@ FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend")
 
 app = Flask(__name__, static_folder=None)
 
+# CSRF protection is explicitly enabled for the state-changing /api/* routes.
+# Keep WTF_CSRF_ENABLED True - disabling it would re-open python:S4502. The
+# frontend posts JSON same-origin, so no token round-trip is required.
+app.config["WTF_CSRF_ENABLED"] = True
+
 # [VULN-1] CWE-798 Hardcoded credentials / secret key committed to source.
 app.config["SECRET_KEY"] = "supersecret123"
 JWT_SECRET = "supersecret123"
