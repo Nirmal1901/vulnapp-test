@@ -51,10 +51,20 @@ def test_critical_packages_declared_with_fix_versions():
 
 def test_app_imports_are_declared():
     app_src = (Path(__file__).resolve().parent / "app.py").read_text(encoding="utf-8")
-    req = REQ.read_text(encoding="utf-8")
-    for module in ["flask", "flask_cors", "flask_wtf", "jwt"]:
-        assert module in app_src, f"app.py no longer imports {module!r}"
-        assert module in req, f"requirements.txt does not declare {module!r} (imported by app.py)"
+    # Compare package names case-insensitively and tolerate the hyphen/underscore
+    # difference between PyPI distribution names and Python import names.
+    req_lower = REQ.read_text(encoding="utf-8").lower()
+    import_to_dist = {
+        "flask": "flask",
+        "flask_cors": "flask-cors",
+        "flask_wtf": "flask-wtf",
+        "jwt": "pyjwt",
+    }
+    for import_name, dist_name in import_to_dist.items():
+        assert import_name in app_src, f"app.py no longer imports {import_name!r}"
+        assert dist_name in req_lower, (
+            f"requirements.txt does not declare {dist_name!r} (imported as {import_name!r})"
+        )
 
 
 @pytest.mark.parametrize("module_name", ["flask", "flask_cors", "flask_wtf", "jwt"])

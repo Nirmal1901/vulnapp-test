@@ -270,6 +270,47 @@ def test_hash_demo_returns_sha256_digest(client):
 
 
 # ---------------------------------------------------------------------------
+# CORS contract (tightened by the fix): only the local dev origins are allowed
+# ---------------------------------------------------------------------------
+def test_cors_allows_localhost_origin(client):
+    res = client.get(
+        "/api/search?q=Mouse", headers={"Origin": "http://localhost:5000"}
+    )
+    assert res.status_code == 200
+    assert (
+        res.headers.get("Access-Control-Allow-Origin") == "http://localhost:5000"
+    )
+
+
+def test_cors_does_not_reflect_arbitrary_origin(client):
+    res = client.get(
+        "/api/search?q=Mouse", headers={"Origin": "https://evil.example"}
+    )
+    assert res.status_code == 200
+    assert res.headers.get("Access-Control-Allow-Origin") != "https://evil.example"
+
+
+# ---------------------------------------------------------------------------
+# Register -> profile roundtrip: submitted fields land intact in the DB
+# ---------------------------------------------------------------------------
+def test_registered_user_appears_in_profile(client):
+    token = _csrf_token(client)
+    res = client.post(
+        "/api/register",
+        json={"username": "dave", "password": "davepw", "email": "dave@example.test"},
+        headers={"X-CSRFToken": token},
+    )
+    assert res.status_code == 200
+
+    res = client.get("/api/profile/3")
+    assert res.status_code == 200
+    row = res.get_json()
+    assert row["username"] == "dave"
+    assert row["email"] == "dave@example.test"
+    assert row["is_admin"] == 0
+
+
+# ---------------------------------------------------------------------------
 # CSRF contract (added by the fix): mutating endpoints require a token
 # ---------------------------------------------------------------------------
 def test_mutating_request_without_csrf_token_rejected(client):

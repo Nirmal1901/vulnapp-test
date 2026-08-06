@@ -96,3 +96,53 @@ def test_js_delimiters_balanced():
     src = _src()
     for opening, closing in [("{", "}"), ("(", ")"), ("[", "]")]:
         assert src.count(opening) == src.count(closing), f"unbalanced {opening!r}/{closing!r} in app.js"
+
+
+def _function_body(src, fn):
+    """Return the source of a single top-level async function definition."""
+    start = src.index(f"async function {fn}")
+    end = len(src)
+    for other in PUBLIC_FUNCTIONS:
+        if other == fn:
+            continue
+        idx = src.find(f"async function {other}")
+        if idx != -1 and start < idx < end:
+            end = idx
+    return src[start:end]
+
+
+def test_mutating_requests_use_post_with_json_and_csrf():
+    src = _src()
+    assert src.count('method: "POST"') == 3, "expected POST on register, login, postComment"
+    assert src.count('"Content-Type": "application/json"') == 3
+
+
+def test_read_functions_do_not_set_http_method():
+    src = _src()
+    for fn in ("getCsrfToken", "search", "loadComments", "profile", "ping", "download"):
+        body = _function_body(src, fn)
+        assert "method:" not in body, f"{fn}() unexpectedly sets an HTTP method"
+
+
+def test_user_input_is_url_encoded_on_query_endpoints():
+    src = _src()
+    assert "encodeURIComponent(q)" in src
+    assert "encodeURIComponent(host)" in src
+    assert "encodeURIComponent(file)" in src
+
+
+def test_register_sends_expected_fields():
+    body = _function_body(_src(), "register")
+    for key in ("username", "password", "email"):
+        assert re.search(rf"\b{key}\s*:", body), f"register() missing field {key!r}"
+
+
+def test_login_sends_expected_fields():
+    body = _function_body(_src(), "login")
+    for key in ("username", "password"):
+        assert re.search(rf"\b{key}\s*:", body), f"login() missing field {key!r}"
+
+
+def test_post_comment_refreshes_comment_list():
+    body = _function_body(_src(), "postComment")
+    assert "loadComments()" in body, "postComment() no longer reloads the comment list"
