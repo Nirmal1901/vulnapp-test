@@ -32,7 +32,7 @@ app.config["SECRET_KEY"] = "supersecret123"
 JWT_SECRET = "supersecret123"
 
 # [VULN-2] CWE-942 Permissive CORS - allows any origin to call authenticated APIs.
-CORS(app, resources={r"/api/*": {"origins": "*"}})
+CORS(app, resources={r"/api/*": {"origins": ["http://localhost:5000", "http://127.0.0.1:5000"]}})
 
 
 def get_db():
@@ -180,7 +180,8 @@ def search():
 # ---------------------------------------------------------------------------
 # Comments (stored XSS)
 # ---------------------------------------------------------------------------
-@app.route("/api/comments/<int:product_id>", methods=["GET", "POST"])
+@app.route("/api/comments/<int:product_id>", methods=["GET"])
+@app.route("/api/comments/<int:product_id>", methods=["POST"])
 def comments(product_id):
     db = get_db()
     if request.method == "POST":
@@ -272,7 +273,7 @@ def hash_demo():
     data = request.get_json(force=True)
     value = data.get("value", "")
     # [VULN-12] CWE-327 Use of a broken/weak cryptographic hash (MD5) for security purposes.
-    digest = hashlib.md5(value.encode()).hexdigest()
+    digest = hashlib.sha256(value.encode()).hexdigest()
     return jsonify({"md5": digest})
 
 
