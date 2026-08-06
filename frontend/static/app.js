@@ -1,14 +1,21 @@
 const API = "";
 
+async function getCsrfToken() {
+  const res = await fetch(API + "/api/csrf-token");
+  const data = await res.json();
+  return data.token;
+}
+
 async function register() {
   const body = {
     username: document.getElementById("reg-username").value,
     password: document.getElementById("reg-password").value,
     email: document.getElementById("reg-email").value,
   };
+  const csrfToken = await getCsrfToken();
   const res = await fetch(API + "/api/register", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
     body: JSON.stringify(body),
   });
   document.getElementById("reg-out").textContent = JSON.stringify(await res.json(), null, 2);
@@ -19,9 +26,10 @@ async function login() {
     username: document.getElementById("login-username").value,
     password: document.getElementById("login-password").value,
   };
+  const csrfToken = await getCsrfToken();
   const res = await fetch(API + "/api/login", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
     body: JSON.stringify(body),
   });
   document.getElementById("login-out").textContent = JSON.stringify(await res.json(), null, 2);
@@ -38,9 +46,10 @@ async function postComment() {
     author: document.getElementById("c-author").value,
     body: document.getElementById("c-body").value,
   };
+  const csrfToken = await getCsrfToken();
   await fetch(API + "/api/comments/1", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
     body: JSON.stringify(body),
   });
   loadComments();
