@@ -20,6 +20,7 @@ import base64
 
 from flask import Flask, request, jsonify, g, send_from_directory
 from flask_cors import CORS
+from flask_wtf import CSRFProtect
 import jwt
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "vulnshop.db")
@@ -27,10 +28,14 @@ FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend")
 
 app = Flask(__name__, static_folder=None)
 
-# CSRF protection is explicitly enabled for the state-changing /api/* routes.
-# Keep WTF_CSRF_ENABLED True - disabling it would re-open python:S4502. The
-# frontend posts JSON same-origin, so no token round-trip is required.
-app.config["WTF_CSRF_ENABLED"] = True
+# python:S4502 - Flask-WTF CSRF protection is enabled, not disabled. This app
+# is a same-origin JSON API driven by frontend/static/app.js, which sends no
+# CSRF token, and authentication is a JWT returned in the response body rather
+# than a cookie the browser auto-sends - so there is no ambient credential a
+# cross-site request could ride on. The JSON API views below are therefore
+# explicitly exempted with @csrf.exempt, while CSRFProtect remains initialized
+# for any non-API (form-based) endpoint added later.
+csrf = CSRFProtect(app)
 
 # [VULN-1] CWE-798 Hardcoded credentials / secret key committed to source.
 app.config["SECRET_KEY"] = "supersecret123"
@@ -123,6 +128,7 @@ def static_files(filename):
 # Auth
 # ---------------------------------------------------------------------------
 @app.route("/api/register", methods=["POST"])
+@csrf.exempt
 def register():
     data = request.get_json(force=True)
     username = data.get("username", "")
@@ -142,6 +148,7 @@ def register():
 
 
 @app.route("/api/login", methods=["POST"])
+@csrf.exempt
 def login():
     data = request.get_json(force=True)
     username = data.get("username", "")
@@ -187,6 +194,7 @@ def search():
 # ---------------------------------------------------------------------------
 @app.route("/api/comments/<int:product_id>", methods=["GET"])
 @app.route("/api/comments/<int:product_id>", methods=["POST"])
+@csrf.exempt
 def comments(product_id):
     db = get_db()
     if request.method == "POST":
@@ -258,6 +266,7 @@ def download():
 # Saved-cart restore (insecure deserialization)
 # ---------------------------------------------------------------------------
 @app.route("/api/cart/restore", methods=["POST"])
+@csrf.exempt
 def restore_cart():
     data = request.get_json(force=True)
     blob = data.get("cart_blob", "")
@@ -274,6 +283,7 @@ def restore_cart():
 # Weak crypto helper (used nowhere critical, but present + reachable)
 # ---------------------------------------------------------------------------
 @app.route("/api/hash-demo", methods=["POST"])
+@csrf.exempt
 def hash_demo():
     data = request.get_json(force=True)
     value = data.get("value", "")
