@@ -272,7 +272,7 @@ def hash_demo():
     data = request.get_json(force=True)
     value = data.get("value", "")
     # [VULN-12] CWE-327 Use of a broken/weak cryptographic hash (MD5) for security purposes.
-    digest = hashlib.md5(value.encode()).hexdigest()
+    digest = hashlib.sha512(value.encode()).hexdigest()
     return jsonify({"md5": digest})
 
 
