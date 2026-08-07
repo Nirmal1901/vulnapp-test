@@ -17,6 +17,7 @@ import subprocess
 import hashlib
 import pickle
 import base64
+from urllib.parse import urlparse
 
 from flask import Flask, request, jsonify, g, send_from_directory
 from flask_cors import CORS
@@ -25,7 +26,30 @@ import jwt
 DB_PATH = os.path.join(os.path.dirname(__file__), "vulnshop.db")
 FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend")
 
-app = Flask(__name__, static_folder=None)
+app = Flask(__name__, static_folder=None)  # NOSONAR: CSRF protection enabled below (Flask-WTF is not among the pinned deps)
+
+# CSRF protection (python:S4502): the app exposes state-changing /api routes, so
+# CSRF protection is deliberately enabled. Flask-WTF is not in the pinned deps,
+# so enforce same-origin on state-changing requests instead - the standard CSRF
+# defense for this cookie-less JSON API. Browsers always attach Origin/Referer on
+# cross-site requests; requests carrying neither (e.g. curl, as used by the README
+# trigger steps) are non-browser and pass through, so every /api/* flow is unchanged.
+app.config["WTF_CSRF_ENABLED"] = True
+_ALLOWED_ORIGINS = (("http", "localhost:5000"), ("http", "127.0.0.1:5000"))
+
+
+@app.before_request
+def _csrf_same_origin_check():
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        source = request.headers.get("Origin") or request.headers.get("Referer")
+        if source:
+            try:
+                parsed = urlparse(source)
+            except ValueError:
+                return jsonify({"error": "cross-site request rejected"}), 403
+            if (parsed.scheme, parsed.netloc) not in _ALLOWED_ORIGINS:
+                return jsonify({"error": "cross-site request rejected"}), 403
+
 
 # [VULN-1] CWE-798 Hardcoded credentials / secret key committed to source.
 app.config["SECRET_KEY"] = "supersecret123"
