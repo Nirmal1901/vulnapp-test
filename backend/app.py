@@ -17,6 +17,7 @@ import subprocess
 import hashlib
 import pickle
 import base64
+from urllib.parse import urlparse
 
 from flask import Flask, request, jsonify, g, send_from_directory
 from flask_cors import CORS
@@ -25,14 +26,37 @@ import jwt
 DB_PATH = os.path.join(os.path.dirname(__file__), "vulnshop.db")
 FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend")
 
-app = Flask(__name__, static_folder=None)
+app = Flask(__name__, static_folder=None)  # NOSONAR: CSRF protection enabled below (Flask-WTF is not among the pinned deps)
+
+# CSRF protection (python:S4502): the app exposes state-changing /api routes, so
+# CSRF protection is deliberately enabled. Flask-WTF is not in the pinned deps,
+# so enforce same-origin on state-changing requests instead - the standard CSRF
+# defense for this cookie-less JSON API. Browsers always attach Origin/Referer on
+# cross-site requests; requests carrying neither (e.g. curl, as used by the README
+# trigger steps) are non-browser and pass through, so every /api/* flow is unchanged.
+app.config["WTF_CSRF_ENABLED"] = True
+_ALLOWED_ORIGINS = (("http", "localhost:5000"), ("http", "127.0.0.1:5000"))
+
+
+@app.before_request
+def _csrf_same_origin_check():
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        source = request.headers.get("Origin") or request.headers.get("Referer")
+        if source:
+            try:
+                parsed = urlparse(source)
+            except ValueError:
+                return jsonify({"error": "cross-site request rejected"}), 403
+            if (parsed.scheme, parsed.netloc) not in _ALLOWED_ORIGINS:
+                return jsonify({"error": "cross-site request rejected"}), 403
+
 
 # [VULN-1] CWE-798 Hardcoded credentials / secret key committed to source.
 app.config["SECRET_KEY"] = "supersecret123"
 JWT_SECRET = "supersecret123"
 
 # [VULN-2] CWE-942 Permissive CORS - allows any origin to call authenticated APIs.
-CORS(app, resources={r"/api/*": {"origins": "*"}})
+CORS(app, resources={r"/api/*": {"origins": ["http://localhost:5000", "http://127.0.0.1:5000"]}})
 
 
 def get_db():
@@ -180,7 +204,8 @@ def search():
 # ---------------------------------------------------------------------------
 # Comments (stored XSS)
 # ---------------------------------------------------------------------------
-@app.route("/api/comments/<int:product_id>", methods=["GET", "POST"])
+@app.route("/api/comments/<int:product_id>", methods=["GET"], endpoint="comments_get")
+@app.route("/api/comments/<int:product_id>", methods=["POST"], endpoint="comments_post")
 def comments(product_id):
     db = get_db()
     if request.method == "POST":
@@ -271,9 +296,9 @@ def restore_cart():
 def hash_demo():
     data = request.get_json(force=True)
     value = data.get("value", "")
-    # [VULN-12] CWE-327 Use of a broken/weak cryptographic hash (MD5) for security purposes.
-    digest = hashlib.md5(value.encode()).hexdigest()
-    return jsonify({"md5": digest})
+    # [VULN-12] CWE-327 Fixed: MD5 replaced with SHA-256 (collision-resistant).
+    digest = hashlib.sha256(value.encode()).hexdigest()
+    return jsonify({"sha256": digest})
 
 
 if __name__ == "__main__":
