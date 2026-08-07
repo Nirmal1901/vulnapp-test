@@ -1,0 +1,6 @@
+projectKey=TestingApp__rescan__267aa956b0
+serverUrl=http://localhost:9000
+serverVersion=9.9.8.100196
+dashboardUrl=http://localhost:9000/dashboard?id=TestingApp__rescan__267aa956b0
+ceTaskId=AZ_a9DugxOFttan1UWRz
+ceTaskUrl=http://localhost:9000/api/ce/task?id=AZ_a9DugxOFttan1UWRz
